@@ -14,6 +14,16 @@
 
 #include "tsplib.h"
 
+static long long calcular_custo_rota(const ATSPInstance *inst, const int *rota) {
+    int n = inst->dimension;
+    long long custo_total = 0;
+
+    for (int i = 0; i < n; i++) {
+        custo_total += inst->custo[rota[i] * n + rota[i + 1]];
+    }
+    return custo_total;
+}
+
 static long long guloso_atsp(const ATSPInstance *inst, int inicio, int *rota, bool *visitado)
 {
     int n = inst->dimension;
@@ -22,7 +32,6 @@ static long long guloso_atsp(const ATSPInstance *inst, int inicio, int *rota, bo
     memset(visitado, 0, n * sizeof(bool));
 
     int atual = inicio;
-
     rota[0] = inicio;
     visitado[inicio] = true;
 
@@ -33,8 +42,7 @@ static long long guloso_atsp(const ATSPInstance *inst, int inicio, int *rota, bo
 
         for (int j = 0; j < n; j++)
         {
-            if (!visitado[j] &&
-                inst->custo[atual * n + j] < menor)
+            if (!visitado[j] && inst->custo[atual * n + j] < menor)
             {
                 menor = inst->custo[atual * n + j];
                 prox = j;
@@ -188,6 +196,75 @@ static long long busca_local_3opt(const ATSPInstance *inst, int *rota, long long
     *n_movimentos = movimentos;
 
     return custo_atual;
+}
+
+// FASES GRASP: 
+// Fase construtiva gulosa aleatorizada (RCL baseada em valor com parametro alpha)
+static long long construcao_grasp_atsp(const ATSPInstance *inst, int inicio, double alpha, int *rota, bool *visitado, int *rcl)
+{
+    int n = inst->dimension;
+    long long custo_total = 0;
+
+    memset(visitado, 0, n * sizeof(bool));
+
+    int atual = inicio;
+    rota[0] = inicio;
+    visitado[inicio] = true;
+
+    for (int k = 1; k < n; k++)
+    {
+        int c_min = INT_MAX;
+        int c_max = INT_MIN;
+
+        for (int j = 0; j < n; j++)
+        {
+            if (!visitado[j])
+            {
+                int c = inst->custo[atual * n + j];
+                if (c < c_min)
+                {
+                    c_min = c;
+                }
+                if (c > c_max)
+                {
+                    c_max = c;
+                }
+            }
+        }
+
+        if (c_min == INT_MAX)
+        {
+            return -1;
+        }
+
+        double limiar = (double)c_min + alpha * ((double)c_max - (double)c_min);
+        int tam_rcl = 0;
+
+        for (int j = 0; j < n; j++)
+        {
+            if (!visitado[j] && (double)inst->custo[atual * n + j] <= limiar + 1e-9)
+            {
+                rcl[tam_rcl++] = j;
+            }
+        }
+
+        if (tam_rcl == 0)
+        {
+            return -1;
+        }
+
+        int prox = rcl[rand() % tam_rcl];
+
+        visitado[prox] = true;
+        rota[k] = prox;
+        custo_total += inst->custo[atual * n + prox];
+        atual = prox;
+    }
+
+    custo_total += inst->custo[atual * n + inicio];
+    rota[n] = inicio;
+
+    return custo_total;
 }
 
 int main(int argc, char *argv[])
